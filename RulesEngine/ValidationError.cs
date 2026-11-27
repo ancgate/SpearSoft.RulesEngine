@@ -15,6 +15,9 @@ namespace SpearSoft.RulesEngine
         private object _value;
         private object _originatingValue;
         private EquatableExpression _originatingExpression;
+        private Severity _severity;
+        private string _errorCode;
+        private string _propertyPath;
 
         /// <summary>
         /// Gets Rule
@@ -58,7 +61,40 @@ namespace SpearSoft.RulesEngine
             get { return _originatingExpression; }
         }
 
+        /// <summary>
+        /// Gets the severity set with <c>.WithSeverity(...)</c>. Defaults to <see cref="RulesEngine.Severity.Error"/>.
+        /// </summary>
+        public Severity Severity
+        {
+            get { return _severity; }
+        }
+
+        /// <summary>
+        /// Gets the error code set with <c>.WithErrorCode(...)</c>. Defaults to the rule's <see cref="IRule.RuleKind"/>.
+        /// </summary>
+        public string ErrorCode
+        {
+            get { return _errorCode; }
+        }
+
+        /// <summary>
+        /// Gets the path of the failing property relative to the object passed to Validate,
+        /// e.g. <c>Customer.Name</c> or <c>Lines[2].Quantity</c>. Empty for rules on the object itself.
+        /// </summary>
+        public string PropertyPath
+        {
+            get { return _propertyPath; }
+        }
+
         public ValidationError(IRule rule, EquatableExpression expression, object[] validationArguments, object value, object originatingValue, EquatableExpression originatingExpression)
+            : this(rule, expression, validationArguments, value, originatingValue, originatingExpression, Severity.Error, null, null)
+        {
+        }
+
+        /// <param name="errorCode">Error code. Null means the rule's <see cref="IRule.RuleKind"/>.</param>
+        /// <param name="propertyPath">Property path. Null means the path of <paramref name="originatingExpression"/> (or <paramref name="expression"/> when that is null).</param>
+        public ValidationError(IRule rule, EquatableExpression expression, object[] validationArguments, object value, object originatingValue, EquatableExpression originatingExpression,
+            Severity severity, string errorCode, string propertyPath)
         {
             if (validationArguments == null) throw new System.ArgumentNullException("validationArguments");
             if (value == null) throw new System.ArgumentNullException("value");
@@ -71,6 +107,24 @@ namespace SpearSoft.RulesEngine
             _value = value;
             _originatingValue = originatingValue;
             _originatingExpression = originatingExpression;
+            _severity = severity;
+            _errorCode = errorCode ?? rule.RuleKind;
+            _propertyPath = propertyPath ?? PropertyPaths.FromExpression((originatingExpression ?? expression).Expression);
+        }
+
+        /// <summary>
+        /// Returns a copy of this error with a different <see cref="PropertyPath"/>.
+        /// </summary>
+        internal ValidationError WithPropertyPath(string propertyPath)
+        {
+            var result = (ValidationError)MemberwiseClone();
+            result._propertyPath = propertyPath ?? string.Empty;
+            return result;
+        }
+
+        public override string ToString()
+        {
+            return string.Format("{0}: {1} ({2})", string.IsNullOrEmpty(_propertyPath) ? "<object>" : _propertyPath, _errorCode, _severity);
         }
     }
 }

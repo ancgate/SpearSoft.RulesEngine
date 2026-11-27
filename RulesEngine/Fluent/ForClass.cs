@@ -20,6 +20,15 @@ namespace SpearSoft.RulesEngine.Fluent
             return BuilderHelper.CreateSetupNode<SetupClass<T, R>>(this, expression);
         }
 
+        /// <summary>
+        /// Sets up rules that run once per element of a collection (List&lt;T&gt;, T[], IReadOnlyList&lt;T&gt;, IQueryable&lt;T&gt;, ...).
+        /// Errors get a property path like <c>Tags[3]</c>.
+        /// </summary>
+        public SetupEachClass<T, E> SetupEach<E>(Expression<Func<T, System.Collections.Generic.IEnumerable<E>>> expression)
+        {
+            return BuilderHelper.CreateSetupEachNode<SetupEachClass<T, E>, T, E>(this, expression);
+        }
+
         public ForClass<T> MustPassRule(IRule<T> rule)
         {
             return BuilderHelper.CreateMustPassRule<T, ForClass<T>>(rule, _fluentScope, true);

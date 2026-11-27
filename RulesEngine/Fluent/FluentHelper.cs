@@ -33,17 +33,77 @@ namespace SpearSoft.RulesEngine.Fluent
             scope.Set(RegistryKeys.FluentNodeParent, node);
 
             //Clear all unwanted inherited values.
+            ClearRuleValues(scope);
+
+            return (T)CreateFluentNode(typeof(T), scope);
+        }
+
+        /// <summary>
+        /// Creates the node returned by SetupEach: rules added to it run once per element of the collection.
+        /// </summary>
+        public static TResult CreateSetupEachNode<TResult, T, E>(IFluentNode node, Expression<Func<T, IEnumerable<E>>> expression)
+        {
+            if (expression == null) throw new ArgumentNullException("expression");
+
+            var scope = node.FluentScope.CreateChild();
+            //NOTE: SetupExpression stays the collection expression (o => o.Tags) so messages and report lookups
+            //use the same keys as a plain Setup(o => o.Tags).
+            scope.Set(RegistryKeys.SetupExpression, expression);
+            scope.Set(RegistryKeys.FluentNodeParent, node);
+            ClearRuleValues(scope);
+            scope.Set(RegistryKeys.EachGroup, new EachGroup<T, E>(expression));
+            scope.Set(RegistryKeys.FluentScopeAction, new FluentScopeAction(BuilderHelper.RegisterEach));
+
+            return CreateFluentNode<TResult>(scope);
+        }
+
+        /// <summary>
+        /// Creates the scope for EndSetup(): a child of the current scope with the values of the node Setup was called on.
+        /// </summary>
+        public static FluentScope CreateEndSetupScope(FluentScope fluentScope)
+        {
+            var parentNode = fluentScope.Get(RegistryKeys.FluentNodeParent);
+            var tmpScope = fluentScope.CreateChild(parentNode.FluentScope);
+            ClearPerRuleOptions(tmpScope);
+            return tmpScope;
+        }
+
+        /// <summary>
+        /// Removes the values that belong to the previous Setup/rule so they don't leak into a new Setup.
+        /// </summary>
+        internal static void ClearRuleValues(FluentScope scope)
+        {
             scope.Delete(RegistryKeys.Rule);
             scope.Delete(RegistryKeys.IsCrossField);
             scope.Delete(RegistryKeys.CulpritResolver);
+            ClearPerRuleOptions(scope);
+        }
 
-            return (T)CreateFluentNode(typeof(T), scope);
+        /// <summary>
+        /// Removes RuleOptions (so WithSeverity/WithErrorCode can only follow a rule) and the SetupEach group.
+        /// </summary>
+        internal static void ClearPerRuleOptions(FluentScope scope)
+        {
+            scope.Delete(RegistryKeys.RuleOptions);
+            scope.Delete(RegistryKeys.EachGroup);
         }
 
 
         public static void RegisterRule(FluentScope fluentScope, FluentBuilderToken token)
         {
             var rule = fluentScope.Get(RegistryKeys.Rule);
+            var options = fluentScope.Get(RegistryKeys.RuleOptions, null);
+            var severity = options == null ? Severity.Error : options.Severity;
+            var errorCode = options == null ? null : options.ErrorCode;
+
+            //Rules after SetupEach(...) run once per element, inside the invoker RegisterEach created.
+            var eachGroup = fluentScope.Get(RegistryKeys.EachGroup, null);
+            if (eachGroup != null)
+            {
+                eachGroup.AddRule(token.GetEachInvoker(eachGroup), rule, fluentScope.Get(RegistryKeys.IsCrossField, false), severity, errorCode);
+                return;
+            }
+
             var sourceType = fluentScope.Get(RegistryKeys.SourceType);
             var setupExpression = fluentScope.Get(RegistryKeys.SetupExpression, Utilities.ReturnSelf(sourceType));
             var valueResolverFactory = token.ValueResolverFactory;
@@ -58,9 +118,20 @@ namespace SpearSoft.RulesEngine.Fluent
                                                                 , valueToValidateResolver
                                                                 , new EquatableExpression(setupExpression)
                                                                 , culpritResolver
+                                                                , severity
+                                                                , errorCode
                                                                 );
 
             token.CurrentEngine.InvokerRegistry.RegisterInvoker(result);
+        }
+
+        public static void RegisterEach(FluentScope fluentScope, FluentBuilderToken token)
+        {
+            var group = fluentScope.Get(RegistryKeys.EachGroup);
+            var invoker = group.CreateInvoker(token);
+            token.SetEachInvoker(group, invoker);
+            //Registered on the current engine, so SetupEach inside If/Else is conditional like any other rule.
+            token.CurrentEngine.InvokerRegistry.RegisterInvoker(invoker);
         }
 
         public static void RegisterComposition(FluentScope fluentScope, FluentBuilderToken token)
@@ -125,6 +196,7 @@ namespace SpearSoft.RulesEngine.Fluent
             tmpScope.Set(RegistryKeys.FluentScopeAction, new FluentScopeAction(BuilderHelper.RegisterConditional));
             tmpScope.Set(RegistryKeys.ConditionalExpression, conditionalExpression);
             tmpScope.Set(RegistryKeys.IfScope, fluentScope);
+            ClearPerRuleOptions(tmpScope);
 
             var result = new ForClassElseEndIf<T, ENDIF>(tmpScope);
             return result;
@@ -133,6 +205,7 @@ namespace SpearSoft.RulesEngine.Fluent
         public static TEndIf CreateEndIf<TEndIf>(FluentScope fluentScope)
         {
             var tmpScope = fluentScope.CreateChild(fluentScope.Get(RegistryKeys.IfScope));
+            ClearPerRuleOptions(tmpScope);
             //TODO: Make all IFluentNodes have a new() constructor and an Initialize(FluentScope2) method
             return CreateFluentNode<TEndIf>(tmpScope);
         }
@@ -143,6 +216,8 @@ namespace SpearSoft.RulesEngine.Fluent
             tmpScope.Set(RegistryKeys.FluentScopeAction, new FluentScopeAction(BuilderHelper.RegisterRule));
             tmpScope.Set(RegistryKeys.Rule, rule);
             tmpScope.Set(RegistryKeys.IsCrossField, isCrossField);
+            //Fresh options for this rule; WithSeverity/WithErrorCode further down the chain update this instance.
+            tmpScope.Set(RegistryKeys.RuleOptions, new RuleOptions());
 
             return CreateFluentNode<TResult>(tmpScope);
         }
@@ -151,6 +226,7 @@ namespace SpearSoft.RulesEngine.Fluent
         {
             var tmpScope = fluentScope.CreateChild();
             tmpScope.Set(RegistryKeys.FluentScopeAction, new FluentScopeAction(BuilderHelper.SwitchToElse));
+            ClearPerRuleOptions(tmpScope);
             return CreateFluentNode<TResult>(tmpScope);
         }
 

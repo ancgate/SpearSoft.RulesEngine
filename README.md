@@ -14,6 +14,44 @@ Rules Engine is a . NET C# project that validates business logic by defining a b
   * __Cross-Field validation.__ Defining a rule that FieldA must be greater than FieldB comes very naturally with the fluent-interface helper class. Details
   * __Fluent-Interface.__ Adding rules to objects is done by a fluent-interface helper class. Details
   * __Error Messages.__ Defining error messages can be done at the same time as defining your rules (Or separately). They can apply to the Class, A Property of that class, or a Rule for that property. Details
+## Severity, error codes and property paths
+Every failure is a `ValidationError` with a `Severity`, an `ErrorCode` (defaults to the rule's `RuleKind`, e.g. `LessThanRule`) and a `PropertyPath` such as `Customer.Name` or `Lines[2].Quantity`.
+
+```csharp
+builder.For<Order>()
+    .Setup(o => o.Quantity)
+        .MustBeGreaterThan(0).WithErrorCode("ORD-001").WithMessage("Quantity must be positive")
+        .MustBeLessThan(1000).WithSeverity(Severity.Warning).WithErrorCode("ORD-002");
+
+var report = new ValidationReport(engine);
+report.Validate(order);
+foreach (var error in report.Errors)          // all severities, in order
+    Console.WriteLine($"{error.PropertyPath} {error.ErrorCode} {error.Severity}: {report.GetErrorMessage(error)}");
+```
+
+Only `Severity.Error` makes `HasErrors` true; warnings and infos are reported but don't fail validation, short-circuit it, or stop later rules on the same field.
+
+## Collections
+`SetupEach` runs rules once per element. It accepts `List<T>`, `T[]`, `IReadOnlyList<T>`, `IEnumerable<T>`, `IQueryable<T>` and so on, and reports errors as `Tags[3]`. Cross-field rules after `SetupEach` see an `ElementContext` with `Value`, `Index` and `Parent`.
+
+```csharp
+builder.For<Order>()
+    .Setup(o => o.Lines)
+        .MustNotBeEmpty()
+        .MustHaveCountBetween(1, 50)
+        .CallValidateForEachElement()                          // rules from For<Line>(), paths like "Lines[2].Quantity"
+    .SetupEach(o => o.Lines).MustBeUniqueBy(l => l.Sku)
+    .SetupEach(o => o.Tags)
+        .MustNotBeNullOrEmpty()
+        .MustBeUnique(StringComparer.OrdinalIgnoreCase)
+    .SetupEach(o => o.Quantities)
+        .MustBeLessThanOrEqualTo(x => x.Parent.MaxQuantity)
+    .Setup(o => o.Status)
+        .MustBeOneOf(db.Statuses.Select(s => s.Code));        // IQueryable: checked with a query, not loaded
+```
+
+`MustBeOneOf`, `MustNotBeOneOf`, `MustContain`, `MustNotBeEmpty` and the count rules run as queries on an `IQueryable` (unless you pass a custom comparer). Validation is synchronous, so each of those is a blocking database call.
+
 ## ASP.NET Mvc
 An asp.net Mvc bridge is available for download. To use, create an instance of MvcValidationReport in one of your controllers, passing it your ModelState, Validate the model and that's it. The report will populate ModelState with error messages (if any). No more Attribute-Style validation.
 

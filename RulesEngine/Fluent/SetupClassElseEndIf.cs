@@ -33,6 +33,15 @@ namespace SpearSoft.RulesEngine.Fluent
             return BuilderHelper.CreateSetupNode<SetupClassElseEndIf<T, R1, ENDIF>>(this, expression);
         }
 
+        /// <summary>
+        /// Sets up rules that run once per element of a collection (List&lt;T&gt;, T[], IReadOnlyList&lt;T&gt;, IQueryable&lt;T&gt;, ...).
+        /// Errors get a property path like <c>Tags[3]</c>.
+        /// </summary>
+        public SetupEachClassElseEndIf<T, E, ENDIF> SetupEach<E>(Expression<Func<T, System.Collections.Generic.IEnumerable<E>>> expression)
+        {
+            return BuilderHelper.CreateSetupEachNode<SetupEachClassElseEndIf<T, E, ENDIF>, T, E>(this, expression);
+        }
+
         public ForClassEndIf<T, ENDIF> Else()
         {
             return BuilderHelper.CreateElseNode<ForClassEndIf<T, ENDIF>>(_fluentScope);
