@@ -39,8 +39,9 @@ namespace SpearSoft.RulesEngine.Rules
     }
 
     public class NotEqualRule<T, R>
-        : IRule<T>
+        : IRule<T>, ICrossFieldRule
     {
+        LambdaExpression _otherExpression;
         IEqualityComparer<R> _comparer;
         Func<T, R> _value;
         Func<T, R> _value2;
@@ -60,6 +61,7 @@ namespace SpearSoft.RulesEngine.Rules
             _value = value.Compile();
             _value2 = value2.Compile();
             _comparer = comparer;
+            _otherExpression = value2;
         }
 
         public ValidationResult Validate(T value)
@@ -76,6 +78,11 @@ namespace SpearSoft.RulesEngine.Rules
         public string RuleKind
         {
             get { return RuleKinds.NotEqualRule; }
+        }
+
+        public LambdaExpression OtherExpression
+        {
+            get { return _otherExpression; }
         }
     }
 }

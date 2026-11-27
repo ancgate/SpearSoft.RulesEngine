@@ -31,6 +31,25 @@ foreach (var error in report.Errors)          // all severities, in order
 
 Only `Severity.Error` makes `HasErrors` true; warnings and infos are reported but don't fail validation, short-circuit it, or stop later rules on the same field.
 
+## Default messages
+Every rule has a default message, used when no `WithMessage` (rule, property or class level) applies:
+
+```
+'Customer.Name' is required.
+'Lines[1].Quantity' must be greater than 0.
+'Password' must be equal to 'ConfirmPassword'.      // cross-field rules name the other property, never its value
+'Tags' must have at least 2 item(s), but has 1.
+```
+
+Templates use `{0}`, `{1}`, ... for the rule's arguments, `{PropertyName}` for the property path and `{OtherPropertyName}` for the property a cross-field rule compares with. The tokens work in `WithMessage` too. To change, localize or turn them off:
+
+```csharp
+builder.DefaultMessages[RuleKinds.NotNullRule] = "{PropertyName} is required";   // per rule kind (custom rules too)
+builder.DefaultMessages.Fallback = "'{PropertyName}' is invalid.";                // rule kinds without a template
+builder.DefaultMessages = new MyLocalizedMessages();                              // subclass, override GetTemplate
+builder.DefaultMessages = null;                                                   // off: no message unless configured
+```
+
 ## Collections
 `SetupEach` runs rules once per element. It accepts `List<T>`, `T[]`, `IReadOnlyList<T>`, `IEnumerable<T>`, `IQueryable<T>` and so on, and reports errors as `Tags[3]`. Cross-field rules after `SetupEach` see an `ElementContext` with `Value`, `Index` and `Parent`.
 

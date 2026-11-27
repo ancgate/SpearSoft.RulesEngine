@@ -151,8 +151,16 @@ namespace SpearSoft.RulesEngine
         {
             if (validationError == null) throw new System.ArgumentNullException("validationError");
             if (resolver == null) throw new System.ArgumentNullException("resolver");
+            return ResolveMessage(validationError, resolver);
+        }
 
-            //Messages are registered against the type and expression the rule was set up on (see GetErrorMessage below).
+        private static string ResolveMessage(ValidationError validationError, IErrorResolver resolver)
+        {
+            //A resolver that understands ValidationError can use its PropertyPath (e.g. "Lines[2].Quantity").
+            var errorMessageResolver = resolver as IValidationErrorMessageResolver;
+            if (errorMessageResolver != null) return errorMessageResolver.GetErrorMessage(validationError);
+
+            //Messages are registered against the type and expression the rule was set up on.
             var hasOrigin = validationError.OriginatingValue != null;
             var type = hasOrigin ? validationError.OriginatingValue.GetType() : validationError.Value.GetType();
             var expression = hasOrigin ? validationError.OriginatingExpression : validationError.Expression;
@@ -181,8 +189,7 @@ namespace SpearSoft.RulesEngine
             {
                 error = errors[0];
                 validationArguments = error.ValidationArguments;
-                var message = resolver.GetErrorMessage(error.OriginatingValue.GetType(), error.OriginatingExpression, error.Rule, error.ValidationArguments);
-                return message;
+                return ResolveMessage(error, resolver);
             }
             else if (expression != null && !expression.Expression.ReturnType.IsValueType && expression.Expression.ReturnType != typeof(string))
             {
@@ -267,7 +274,9 @@ namespace SpearSoft.RulesEngine
                 foreach (var errorOnExpression in errorsOnValue[expression])
                 {
                     if (!IsError(errorOnExpression)) continue;
-                    var message = errorResolver.GetErrorMessage(errorOnExpression.Value.GetType(), errorOnExpression.Expression, errorOnExpression.Rule, errorOnExpression.ValidationArguments);
+                    //NOTE: Same lookup as GetErrorMessage (by the type/expression the rule was set up on). This used to look up
+                    //by the culprit's type, which missed messages for nested paths (o => o.Customer.Name) and Blame.
+                    var message = ResolveMessage(errorOnExpression, errorResolver);
                     if (message == null) continue;
                     result.Add(message);
                 }

@@ -78,6 +78,18 @@ namespace SpearSoft.RulesEngine.Tests
         }
 
         [Test]
+        public void LongListsAreShortenedInMessages()
+        {
+            var builder = new FluentBuilder();
+            builder.For<Thing>().Setup(t => t.Status).MustBeOneOf(Enumerable.Range(1, 25).Select(i => "S" + i)).WithMessage("{0}");
+            var thing = new Thing { Status = "Bogus" };
+
+            var report = Validate(builder.Build(), thing);
+
+            Assert.AreEqual("S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, ... (15 more)", report.GetErrorMessage(thing, t => t.Status));
+        }
+
+        [Test]
         public void TheSourceStaysLive()
         {
             var allowed = new List<string> { "Open" };

@@ -50,10 +50,13 @@ namespace SpearSoft.RulesEngine.Rules
         }
 
         /// <summary>
-        /// Still enumerable (code that read argument {0} as the collection keeps working), but ToString() lists the values.
+        /// Still enumerable (code that read argument {0} as the collection keeps working), but ToString() lists the values:
+        /// "a, b, c", or the first <see cref="MaxListed"/> and "... (n more)" for longer lists.
         /// </summary>
         private sealed class ValueList : IEnumerable<R>
         {
+            private const int MaxListed = 10;
+
             private readonly IEnumerable<R> _values;
 
             public ValueList(IEnumerable<R> values)
@@ -73,7 +76,15 @@ namespace SpearSoft.RulesEngine.Rules
 
             public override string ToString()
             {
-                return string.Join(", ", _values);
+                var listed = new List<string>();
+                int more = 0;
+                foreach (var value in _values)
+                {
+                    if (listed.Count < MaxListed) listed.Add(value == null ? string.Empty : value.ToString());
+                    else more++;
+                }
+                var result = string.Join(", ", listed);
+                return more == 0 ? result : result + ", ... (" + more + " more)";
             }
         }
     }
