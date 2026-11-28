@@ -50,9 +50,10 @@ namespace SpearSoft.RulesEngine.Rules
 
     }
 
-    public class LessThanRule<T, R> : IRule<T>
+    public class LessThanRule<T, R> : IRule<T>, ICrossFieldRule
         where R : IComparable<R>
     {
+        private LambdaExpression _otherExpression;
         private Func<T, R> _value1;
         private Func<T, R> _value2;
         object[] _arguments = new object[2];
@@ -60,6 +61,7 @@ namespace SpearSoft.RulesEngine.Rules
 
         public LessThanRule(Expression<Func<T, R>> value1, Expression<Func<T, R>> value2, bool inclusive)
         {
+            _otherExpression = value2;
             _value1 = value1.Compile();
             _value2 = value2.Compile();
             if (inclusive)
@@ -96,6 +98,11 @@ namespace SpearSoft.RulesEngine.Rules
                     return RuleKinds.LessThanOrEqualToRule;
                 }
             }
+        }
+
+        public LambdaExpression OtherExpression
+        {
+            get { return _otherExpression; }
         }
     }
 

@@ -11,6 +11,9 @@ namespace SpearSoft.RulesEngine
     public class ValidationReport : IValidationReport
     {
         private bool _hasErrors = false;
+        private bool _hasWarnings = false;
+        //Every reported failure (all severities) in the order it was added.
+        private readonly List<ValidationError> _allErrors = new List<ValidationError>();
         private readonly Dictionary<object, Dictionary<EquatableExpression, List<ValidationError>>> _errors
             = new Dictionary<object, Dictionary<EquatableExpression, List<ValidationError>>>(new ReferenceEqualityComparer());
         private IEngine _engine;
@@ -43,23 +46,36 @@ namespace SpearSoft.RulesEngine
             Dictionary<EquatableExpression, List<ValidationError>> errorsOnValue;
             if (!_errors.TryGetValue(value, out errorsOnValue)) return false;
 
-            //If we don't care on which expression the error occured, return true.
+            //NOTE: Only Severity.Error counts as an error here. Warnings and infos don't fail a field.
+            ValidationError[] errors;
+            //If we don't care on which expression the error occured, get all validation errors for that value.
             if (expression == null)
             {
-                //Get all validation errors for that value.
-                validationErrors = errorsOnValue.SelectMany(k => k.Value).ToArray();
-                return true;
+                errors = errorsOnValue.SelectMany(k => k.Value).Where(IsError).ToArray();
+            }
+            else
+            {
+                List<ValidationError> errorsOnExpression;
+                if (!errorsOnValue.TryGetValue(expression, out errorsOnExpression)) return false;
+                errors = errorsOnExpression.Where(IsError).ToArray();
             }
 
-            List<ValidationError> errorsOnExpression;
-            if (!errorsOnValue.TryGetValue(expression, out errorsOnExpression)) return false;
-            validationErrors = errorsOnExpression.ToArray();
+            if (errors.Length == 0) return false;
+            validationErrors = errors;
             return true;
+        }
+
+        private static bool IsError(ValidationError validationError)
+        {
+            return validationError.Severity == Severity.Error;
         }
 
         public void AddError(ValidationError validationError)
         {
-            _hasErrors = true;
+            if (validationError == null) throw new System.ArgumentNullException("validationError");
+            _allErrors.Add(validationError);
+            if (validationError.Severity == Severity.Error) _hasErrors = true;
+            else if (validationError.Severity == Severity.Warning) _hasWarnings = true;
             Dictionary<EquatableExpression, List<ValidationError>> errorsOnValue;
             if (!_errors.TryGetValue(validationError.Value, out errorsOnValue))
             {
@@ -78,16 +94,38 @@ namespace SpearSoft.RulesEngine
             errorsOnExpression.Add(validationError);
         }
 
+        /// <summary>
+        /// True when at least one rule with <see cref="Severity.Error"/> failed.
+        /// </summary>
         public bool HasErrors
         {
             get { return _hasErrors; }
+        }
+
+        /// <summary>
+        /// True when at least one rule with <see cref="Severity.Warning"/> failed.
+        /// </summary>
+        public bool HasWarnings
+        {
+            get { return _hasWarnings; }
+        }
+
+        /// <summary>
+        /// Every reported failure in the order it was added, including warnings and infos.
+        /// Filter on <see cref="ValidationError.Severity"/>; use <see cref="GetErrorMessage(ValidationError)"/> for the message.
+        /// </summary>
+        public IReadOnlyList<ValidationError> Errors
+        {
+            get { return _allErrors.AsReadOnly(); }
         }
 
         public bool Validate(object value)
         {
             var engine = GetEngine();
             _errors.Clear();
+            _allErrors.Clear();
             _hasErrors = false;
+            _hasWarnings = false;
             engine.Validate(value, this, ValidationReportDepth.FieldShortCircuit);
             return !_hasErrors;
         }
@@ -96,6 +134,37 @@ namespace SpearSoft.RulesEngine
         {
             if (_engine == null) throw new InvalidOperationException("Report does not have an Engine. Use the overloaded constructor.");
             return _engine;
+        }
+
+        /// <summary>
+        /// Gets the message for one failure (any severity), using the engine's error resolver.
+        /// </summary>
+        public string GetErrorMessage(ValidationError validationError)
+        {
+            return GetErrorMessage(validationError, GetEngine().ErrorResolver);
+        }
+
+        /// <summary>
+        /// Gets the message for one failure (any severity).
+        /// </summary>
+        public string GetErrorMessage(ValidationError validationError, IErrorResolver resolver)
+        {
+            if (validationError == null) throw new System.ArgumentNullException("validationError");
+            if (resolver == null) throw new System.ArgumentNullException("resolver");
+            return ResolveMessage(validationError, resolver);
+        }
+
+        private static string ResolveMessage(ValidationError validationError, IErrorResolver resolver)
+        {
+            //A resolver that understands ValidationError can use its PropertyPath (e.g. "Lines[2].Quantity").
+            var errorMessageResolver = resolver as IValidationErrorMessageResolver;
+            if (errorMessageResolver != null) return errorMessageResolver.GetErrorMessage(validationError);
+
+            //Messages are registered against the type and expression the rule was set up on.
+            var hasOrigin = validationError.OriginatingValue != null;
+            var type = hasOrigin ? validationError.OriginatingValue.GetType() : validationError.Value.GetType();
+            var expression = hasOrigin ? validationError.OriginatingExpression : validationError.Expression;
+            return resolver.GetErrorMessage(type, expression, validationError.Rule, validationError.ValidationArguments);
         }
 
         public string GetErrorMessage<T, R>(T value, Expression<Func<T, R>> expression)
@@ -120,10 +189,9 @@ namespace SpearSoft.RulesEngine
             {
                 error = errors[0];
                 validationArguments = error.ValidationArguments;
-                var message = resolver.GetErrorMessage(error.OriginatingValue.GetType(), error.OriginatingExpression, error.Rule, error.ValidationArguments);
-                return message;
+                return ResolveMessage(error, resolver);
             }
-            else if (expression != null && expression.Expression.ReturnType.IsClass && expression.Expression.ReturnType != typeof(string))
+            else if (expression != null && !expression.Expression.ReturnType.IsValueType && expression.Expression.ReturnType != typeof(string))
             {
                 //There may be the case that for compositions, a message is set for CallValidate(). When
                 //this happens, there won't be any error for a => a.C (where 'C' is another object)
@@ -156,7 +224,7 @@ namespace SpearSoft.RulesEngine
                 //Step 3: The property may be an IEnumerable. Need to return the message if any elements has an error...
                 //TODO: This is bit dodgy, you should only enumerate if a CallValidateForEach was used...
                 //Return null if none of the propertyValue(s) have errors.
-                if (ToEnumerable(propertyValue).All(v => !HasError(v, null))) return null;
+                if (ToEnumerable(propertyValue).Where(v => v != null).All(v => !HasError(v, null))) return null;
                 return message;
             }
 
@@ -205,7 +273,10 @@ namespace SpearSoft.RulesEngine
             {
                 foreach (var errorOnExpression in errorsOnValue[expression])
                 {
-                    var message = errorResolver.GetErrorMessage(errorOnExpression.Value.GetType(), errorOnExpression.Expression, errorOnExpression.Rule, errorOnExpression.ValidationArguments);
+                    if (!IsError(errorOnExpression)) continue;
+                    //NOTE: Same lookup as GetErrorMessage (by the type/expression the rule was set up on). This used to look up
+                    //by the culprit's type, which missed messages for nested paths (o => o.Customer.Name) and Blame.
+                    var message = ResolveMessage(errorOnExpression, errorResolver);
                     if (message == null) continue;
                     result.Add(message);
                 }

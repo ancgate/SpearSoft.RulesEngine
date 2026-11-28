@@ -11,6 +11,7 @@ namespace SpearSoft.RulesEngine
     {
         private readonly object _value;
         private readonly EquatableExpression _expression;
+        private readonly string _propertyPath;
 
         public object Value
         {
@@ -27,10 +28,27 @@ namespace SpearSoft.RulesEngine
             }
         }
 
+        /// <summary>
+        /// Gets the property path of the culprit relative to the validated object, or null when unknown.
+        /// </summary>
+        public string PropertyPath
+        {
+            get
+            {
+                return _propertyPath;
+            }
+        }
+
         public CulpritResult(object value, EquatableExpression expression)
+            : this(value, expression, null)
+        {
+        }
+
+        public CulpritResult(object value, EquatableExpression expression, string propertyPath)
         {
             _value = value;
             _expression = expression;
+            _propertyPath = propertyPath;
         }
     }
 
@@ -58,6 +76,7 @@ namespace SpearSoft.RulesEngine
         LambdaExpression _expression;
         Delegate _culpritValueDelegate;
         EquatableExpression _culpritExpression;
+        string _propertyPath;
 
         public DefaultCulpritResolver(LambdaExpression expression)
         {
@@ -69,13 +88,13 @@ namespace SpearSoft.RulesEngine
             CulpritResult result;
             if (_culpritValueDelegate == null)
             {
-                result = new CulpritResult(value, _culpritExpression); 
+                result = new CulpritResult(value, _culpritExpression, _propertyPath);
             }
             else
             {
                 var valueToBlame = _culpritValueDelegate.DynamicInvoke(value);
                 var expressionToBlame = _culpritExpression;
-                result = new CulpritResult(valueToBlame, expressionToBlame);
+                result = new CulpritResult(valueToBlame, expressionToBlame, _propertyPath);
             }
 
             return new[] { result };
@@ -84,6 +103,7 @@ namespace SpearSoft.RulesEngine
         private void Initialize(LambdaExpression expression)
         {
             _expression = expression;
+            _propertyPath = PropertyPaths.FromExpression(expression);
 
             LambdaExpression culpritValue;
             LambdaExpression culpritExpression;
@@ -173,13 +193,25 @@ namespace SpearSoft.RulesEngine
         EquatableExpression _originatingExpression;
         private IValueResolver<T, R> _valueToValidate;
         private ICulpritResolver _culpritResolver;
+        private readonly Severity _severity;
+        private readonly string _errorCode;
+        private readonly string _defaultPropertyPath;
 
         public RuleInvoker(IRule<R> rule, IValueResolver<T, R> valueToValidate, EquatableExpression originatingExpression, ICulpritResolver culpritResolver)
+            : this(rule, valueToValidate, originatingExpression, culpritResolver, Severity.Error, null)
+        {
+        }
+
+        /// <param name="errorCode">Error code. Null means the rule's <see cref="IRule.RuleKind"/>.</param>
+        public RuleInvoker(IRule<R> rule, IValueResolver<T, R> valueToValidate, EquatableExpression originatingExpression, ICulpritResolver culpritResolver, Severity severity, string errorCode)
         {
             _rule = rule;
             _originatingExpression = originatingExpression;
             _valueToValidate = valueToValidate;
             _culpritResolver = culpritResolver;
+            _severity = severity;
+            _errorCode = errorCode;
+            _defaultPropertyPath = originatingExpression == null ? string.Empty : PropertyPaths.FromExpression(originatingExpression.Expression);
         }
 
         public void Invoke(object value, IValidationReport report, ValidationReportDepth depth)
@@ -199,7 +231,8 @@ namespace SpearSoft.RulesEngine
                 var culpritResults = _culpritResolver.Resolve(originatingValue);
                 foreach (var culpritResult in culpritResults)
                 {
-                    report.AddError(new ValidationError(_rule, culpritResult.Expression, result.Arguments, culpritResult.Value, originatingValue, _originatingExpression));
+                    report.AddError(new ValidationError(_rule, culpritResult.Expression, result.Arguments, culpritResult.Value, originatingValue, _originatingExpression,
+                                                        _severity, _errorCode, culpritResult.PropertyPath ?? _defaultPropertyPath));
                 }
             }
         }

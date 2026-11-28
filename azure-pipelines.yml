@@ -1,14 +1,36 @@
-# ASP.NET Core
-# Build and test ASP.NET Core web applications targeting .NET Core.
-# Add steps that run tests, create a NuGet package, deploy, and more:
-# https://docs.microsoft.com/vsts/pipelines/languages/dotnet-core
+# Build and test SpearSoft.RulesEngine on every push and pull request.
+# https://learn.microsoft.com/azure/devops/pipelines/ecosystems/dotnet-core
+
+trigger:
+  branches:
+    include:
+    - '*'
 
 pool:
-  vmImage: 'Ubuntu 16.04'
+  vmImage: 'ubuntu-latest'
 
 variables:
   buildConfiguration: 'Release'
+  # The test project targets netcoreapp2.1, which current build agents don't have.
+  # Let it run on the newest installed runtime (.NET 8) instead.
+  DOTNET_ROLL_FORWARD: 'Major'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: 'true'
 
 steps:
-- script: dotnet build --configuration $(buildConfiguration)
+- task: UseDotNet@2
+  displayName: 'Install .NET 8 SDK'
+  inputs:
+    packageType: 'sdk'
+    version: '8.0.x'
+
+- script: dotnet build RulesEngine.sln --configuration $(buildConfiguration)
   displayName: 'dotnet build $(buildConfiguration)'
+
+- task: DotNetCoreCLI@2
+  displayName: 'dotnet test'
+  inputs:
+    command: 'test'
+    projects: 'RulesEngine.Tests/RulesEngine.Tests.csproj'
+    arguments: '--configuration $(buildConfiguration) --no-build'
+    publishTestResults: true

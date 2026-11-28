@@ -23,7 +23,8 @@ namespace SpearSoft.RulesEngine
 
         public void AddError(ValidationError validationError)
         {
-            _hasError = true;
+            //Warnings and infos don't make the object invalid.
+            if (validationError.Severity == Severity.Error) _hasError = true;
         }
 
         public bool HasErrors

@@ -9,6 +9,18 @@ namespace SpearSoft.RulesEngine.Fluent
         private readonly List<FluentScope> _forScopes = new List<FluentScope>();
         private IValueResolverFactory _valueResolverFactory = new DefaultValueResolverFactory();
         private ICulpritResolverFactory _culpritResolverFactory = new DefaultCulpritResolverFactory();
+        private DefaultMessages _defaultMessages = new DefaultMessages();
+
+        /// <summary>
+        /// Gets or sets the messages used for failed rules without WithMessage, e.g.
+        /// <c>builder.DefaultMessages[RuleKinds.NotNullRule] = "{PropertyName} is required";</c>
+        /// Set to null to turn default messages off. Engines built from this builder share the instance.
+        /// </summary>
+        public DefaultMessages DefaultMessages
+        {
+            get { return _defaultMessages; }
+            set { _defaultMessages = value; }
+        }
 
         /// <summary>
         /// Gets or Sets ValueResolverFactory
@@ -41,7 +53,7 @@ namespace SpearSoft.RulesEngine.Fluent
             //TODO: Change the line below - should be using a factory of sorts to create the InvokerRegisytry and the ErrorResolber?
             //Pass the factory to the BuilderToken so it can create conditional engines down the track.
             var invokerRegistry = (baseBuilder == null) ? new InvokerRegistry() : CreateInvokerRegistry(baseBuilder.Build().InvokerRegistry, types);
-            var errorResolver = (baseBuilder == null) ? new DefaultErrorResolver() : baseBuilder.Build().ErrorResolver;
+            var errorResolver = (baseBuilder == null) ? new DefaultErrorResolver(_defaultMessages) : baseBuilder.Build().ErrorResolver;
 
             var token = new FluentBuilderToken(
                 new Engine(invokerRegistry, errorResolver)

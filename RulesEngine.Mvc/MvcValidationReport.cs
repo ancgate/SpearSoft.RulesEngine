@@ -28,6 +28,9 @@ namespace SpearSoft.RulesEngine.Mvc
         public void AddError(ValidationError validationError)
         {
             _innerReport.AddError(validationError);
+            //Only errors invalidate ModelState. Warnings and infos stay available on the inner report.
+            if (validationError.Severity != Severity.Error) return;
+
             var visitor = new ProperyNameVisitor();
             visitor.Visit(validationError.Expression.Expression);
 
