@@ -31,15 +31,26 @@ namespace SpearSoft.RulesEngine.Mvc
             //Only errors invalidate ModelState. Warnings and infos stay available on the inner report.
             if (validationError.Severity != Severity.Error) return;
 
+            //ModelState keys are property paths: "Customer.Name", or "Tags[0]" for an element checked with SetupEach.
+            //Fall back to the expression's property name for errors without a path (and for models bound under that key).
             var visitor = new ProperyNameVisitor();
             visitor.Visit(validationError.Expression.Expression);
+            var key = string.IsNullOrEmpty(validationError.PropertyPath) ? visitor.PropertyName : validationError.PropertyPath;
+            if (key == null) return;
 
-            if (visitor.PropertyName == null) return;
+            //The message for this failure, not the first one on the same expression (several elements share it).
+            var errorMessage = _innerReport.GetErrorMessage(validationError, _errorResolver);
 
-            var errorMessage = _innerReport.GetErrorMessage(validationError.Value, validationError.Expression, _errorResolver);
-            var modelDictionary = _modelState[visitor.PropertyName];
+            var modelDictionary = _modelState[key];
+            if (modelDictionary == null && visitor.PropertyName != null && visitor.PropertyName != key)
+                modelDictionary = _modelState[visitor.PropertyName];
 
-            if (modelDictionary == null) return;
+            if (modelDictionary == null)
+            {
+                //Nothing was bound under that key (e.g. an element the form didn't post). Add the entry so ModelState is invalid.
+                _modelState.AddModelError(key, errorMessage ?? string.Empty);
+                return;
+            }
 
             //NOTE: Add errorMessage even when errorMessage is null.
             var errorCollection = modelDictionary.Errors;

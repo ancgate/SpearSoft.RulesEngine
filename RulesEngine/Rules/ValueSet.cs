@@ -51,7 +51,8 @@ namespace SpearSoft.RulesEngine.Rules
 
         /// <summary>
         /// Still enumerable (code that read argument {0} as the collection keeps working), but ToString() lists the values:
-        /// "a, b, c", or the first <see cref="MaxListed"/> and "... (n more)" for longer lists.
+        /// "a, b, c", or the first <see cref="MaxListed"/> and "... (n more)" for longer lists ("..." alone when the source
+        /// doesn't know its size).
         /// </summary>
         private sealed class ValueList : IEnumerable<R>
         {
@@ -76,15 +77,35 @@ namespace SpearSoft.RulesEngine.Rules
 
             public override string ToString()
             {
+                //Read at most one value past the limit: a long or lazy source isn't enumerated to the end just to count it.
                 var listed = new List<string>();
-                int more = 0;
+                bool truncated = false;
                 foreach (var value in _values)
                 {
-                    if (listed.Count < MaxListed) listed.Add(value == null ? string.Empty : value.ToString());
-                    else more++;
+                    if (listed.Count == MaxListed)
+                    {
+                        truncated = true;
+                        break;
+                    }
+                    listed.Add(value == null ? string.Empty : value.ToString());
                 }
                 var result = string.Join(", ", listed);
-                return more == 0 ? result : result + ", ... (" + more + " more)";
+                if (!truncated) return result;
+
+                //Collections know their size, so say how many were left out.
+                var count = Count(_values);
+                return count.HasValue ? result + ", ... (" + (count.Value - MaxListed) + " more)" : result + ", ...";
+            }
+
+            private static int? Count(IEnumerable<R> values)
+            {
+                var collection = values as ICollection<R>;
+                if (collection != null) return collection.Count;
+                var readOnly = values as IReadOnlyCollection<R>;
+                if (readOnly != null) return readOnly.Count;
+                var nonGeneric = values as ICollection;
+                if (nonGeneric != null) return nonGeneric.Count;
+                return null;
             }
         }
     }

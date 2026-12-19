@@ -86,7 +86,36 @@ namespace SpearSoft.RulesEngine.Tests
 
             var report = Validate(builder.Build(), thing);
 
+            //A lazy sequence isn't enumerated past the limit just to count the rest.
+            Assert.AreEqual("S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, ...", report.GetErrorMessage(thing, t => t.Status));
+        }
+
+        [Test]
+        public void LongCollectionsSayHowManyValuesAreLeftOut()
+        {
+            var builder = new FluentBuilder();
+            builder.For<Thing>().Setup(t => t.Status).MustBeOneOf(Enumerable.Range(1, 25).Select(i => "S" + i).ToList()).WithMessage("{0}");
+            var thing = new Thing { Status = "Bogus" };
+
+            var report = Validate(builder.Build(), thing);
+
             Assert.AreEqual("S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, ... (15 more)", report.GetErrorMessage(thing, t => t.Status));
+        }
+
+        [Test]
+        public void ShortenedListsStopReadingTheSourceAfterTheLimit()
+        {
+            int read = 0;
+            var source = Enumerable.Range(1, 1000).Select(i => { read++; return "S" + i; });
+            var builder = new FluentBuilder();
+            builder.For<Thing>().Setup(t => t.Status).MustNotBeOneOf(source).WithMessage("{0}");
+            var thing = new Thing { Status = "S1" };
+
+            var report = Validate(builder.Build(), thing);
+            read = 0;
+            report.GetErrorMessage(thing, t => t.Status);
+
+            Assert.AreEqual(11, read);
         }
 
         [Test]

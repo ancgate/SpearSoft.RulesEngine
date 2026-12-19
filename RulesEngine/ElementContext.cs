@@ -18,11 +18,11 @@ namespace SpearSoft.RulesEngine
         private readonly Dictionary<object, object> _state;
 
         public ElementContext(T parent, E value, int index, IReadOnlyList<E> items)
-            : this(parent, value, index, items, new Dictionary<object, object>())
+            : this(parent, value, index, items, new Dictionary<object, object>(), false)
         {
         }
 
-        internal ElementContext(T parent, E value, int index, IReadOnlyList<E> items, Dictionary<object, object> state)
+        internal ElementContext(T parent, E value, int index, IReadOnlyList<E> items, Dictionary<object, object> state, bool isInOrderPass)
         {
             if (items == null) throw new ArgumentNullException("items");
             Parent = parent;
@@ -30,7 +30,15 @@ namespace SpearSoft.RulesEngine
             Index = index;
             Items = items;
             _state = state;
+            IsInOrderPass = isInOrderPass;
         }
+
+        /// <summary>
+        /// True when the engine validates the elements in index order, sharing state between them, and an element that
+        /// failed an earlier rule may not reach later ones. Rules can then build their state as elements arrive.
+        /// False for a context created on its own.
+        /// </summary>
+        internal bool IsInOrderPass { get; private set; }
 
         /// <summary>
         /// Gets the object that owns the collection.

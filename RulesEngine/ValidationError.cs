@@ -113,6 +113,22 @@ namespace SpearSoft.RulesEngine
         }
 
         /// <summary>
+        /// For an error reported by a SetupEach rule, the index of the failing element; -1 otherwise.
+        /// Lets later SetupEach groups on the same collection tell a failed element from a failed collection.
+        /// </summary>
+        internal int ElementIndex { get; private set; } = -1;
+
+        /// <summary>
+        /// Returns a copy of this error marked as being about one element of a collection.
+        /// </summary>
+        internal ValidationError ForElement(int index)
+        {
+            var result = (ValidationError)MemberwiseClone();
+            result.ElementIndex = index;
+            return result;
+        }
+
+        /// <summary>
         /// Returns a copy of this error with a different <see cref="PropertyPath"/>.
         /// </summary>
         internal ValidationError WithPropertyPath(string propertyPath)

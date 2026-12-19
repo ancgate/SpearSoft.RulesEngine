@@ -14,4 +14,14 @@ namespace SpearSoft.RulesEngine.Rules
         /// </summary>
         LambdaExpression OtherExpression { get; }
     }
+
+    /// <summary>
+    /// Implemented by MustBeBetween rules, so default messages can name bounds that are properties
+    /// (<c>MustBeBetween(o => o.MinDate, o => o.MaxDate)</c>) instead of printing their values.
+    /// </summary>
+    internal interface IRangeRule
+    {
+        LambdaExpression LowerExpression { get; }
+        LambdaExpression UpperExpression { get; }
+    }
 }

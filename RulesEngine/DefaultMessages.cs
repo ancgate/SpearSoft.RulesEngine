@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using SpearSoft.RulesEngine.Rules;
 
 namespace SpearSoft.RulesEngine
@@ -110,36 +111,32 @@ namespace SpearSoft.RulesEngine
         private static string Refine(IRule rule, object[] arguments, string template)
         {
             var namesOtherProperty = !string.IsNullOrEmpty(MessageTokens.OtherPropertyName(rule));
+            //Compared with a computed value of the object (e.g. a => a.ConfirmPassword ?? ""): don't print it either.
+            var unnamedOther = !namesOtherProperty && MessageTokens.ComparesWithUnnamedValue(rule);
 
             switch (rule.RuleKind)
             {
                 case RuleKinds.LessThanRule:
-                    return namesOtherProperty ? "'{PropertyName}' must be less than '{OtherPropertyName}'." : template;
+                    if (namesOtherProperty) return "'{PropertyName}' must be less than '{OtherPropertyName}'.";
+                    return unnamedOther ? "'{PropertyName}' must be less than the value it is compared with." : template;
                 case RuleKinds.LessThanOrEqualToRule:
-                    return namesOtherProperty ? "'{PropertyName}' must be less than or equal to '{OtherPropertyName}'." : template;
+                    if (namesOtherProperty) return "'{PropertyName}' must be less than or equal to '{OtherPropertyName}'.";
+                    return unnamedOther ? "'{PropertyName}' must be less than or equal to the value it is compared with." : template;
                 case RuleKinds.GreaterThanRule:
-                    return namesOtherProperty ? "'{PropertyName}' must be greater than '{OtherPropertyName}'." : template;
+                    if (namesOtherProperty) return "'{PropertyName}' must be greater than '{OtherPropertyName}'.";
+                    return unnamedOther ? "'{PropertyName}' must be greater than the value it is compared with." : template;
                 case RuleKinds.GreaterThanOrEqualToRule:
-                    return namesOtherProperty ? "'{PropertyName}' must be greater than or equal to '{OtherPropertyName}'." : template;
+                    if (namesOtherProperty) return "'{PropertyName}' must be greater than or equal to '{OtherPropertyName}'.";
+                    return unnamedOther ? "'{PropertyName}' must be greater than or equal to the value it is compared with." : template;
                 case RuleKinds.EqualRule:
-                    return namesOtherProperty ? "'{PropertyName}' must be equal to '{OtherPropertyName}'." : template;
+                    if (namesOtherProperty) return "'{PropertyName}' must be equal to '{OtherPropertyName}'.";
+                    return unnamedOther ? "'{PropertyName}' must be equal to the value it is compared with." : template;
                 case RuleKinds.NotEqualRule:
-                    return namesOtherProperty ? "'{PropertyName}' must not be equal to '{OtherPropertyName}'." : template;
+                    if (namesOtherProperty) return "'{PropertyName}' must not be equal to '{OtherPropertyName}'.";
+                    return unnamedOther ? "'{PropertyName}' must not be equal to the value it is compared with." : template;
 
                 case RuleKinds.BetweenRule:
-                    if (arguments.Length > 3 && arguments[3] is BetweenRuleBoundsOption)
-                    {
-                        switch ((BetweenRuleBoundsOption)arguments[3])
-                        {
-                            case BetweenRuleBoundsOption.BothExclusive:
-                                return "'{PropertyName}' must be greater than {0} and less than {1}.";
-                            case BetweenRuleBoundsOption.LowerInclusiveUpperExclusive:
-                                return "'{PropertyName}' must be at least {0} and less than {1}.";
-                            case BetweenRuleBoundsOption.LowerExclusiveUpperInclusive:
-                                return "'{PropertyName}' must be greater than {0} and at most {1}.";
-                        }
-                    }
-                    return template;
+                    return RefineBetween(rule, arguments);
 
                 case RuleKinds.CountRule:
                     if (arguments.Length > 1)
@@ -160,6 +157,41 @@ namespace SpearSoft.RulesEngine
                     return IsQueryable(arguments) ? "'{PropertyName}' has a value that is not allowed." : template;
             }
             return template;
+        }
+
+        /// <summary>
+        /// Describes the bounds: a property bound by name (MustBeBetween(o => o.MinDate, o => o.MaxDate) says 'MinDate'),
+        /// a literal bound by value ({0}, {1}), a computed bound of the object without its value.
+        /// </summary>
+        private static string RefineBetween(IRule rule, object[] arguments)
+        {
+            var bounds = arguments.Length > 3 && arguments[3] is BetweenRuleBoundsOption
+                ? (BetweenRuleBoundsOption)arguments[3]
+                : BetweenRuleBoundsOption.BothInclusive;
+
+            var range = rule as IRangeRule;
+            var lower = range == null ? "{0}" : DescribeBound(range.LowerExpression, "{0}", "the lower bound");
+            var upper = range == null ? "{1}" : DescribeBound(range.UpperExpression, "{1}", "the upper bound");
+
+            switch (bounds)
+            {
+                case BetweenRuleBoundsOption.BothExclusive:
+                    return "'{PropertyName}' must be greater than " + lower + " and less than " + upper + ".";
+                case BetweenRuleBoundsOption.LowerInclusiveUpperExclusive:
+                    return "'{PropertyName}' must be at least " + lower + " and less than " + upper + ".";
+                case BetweenRuleBoundsOption.LowerExclusiveUpperInclusive:
+                    return "'{PropertyName}' must be greater than " + lower + " and at most " + upper + ".";
+                default:
+                    return "'{PropertyName}' must be between " + lower + " and " + upper + ".";
+            }
+        }
+
+        private static string DescribeBound(LambdaExpression bound, string valuePlaceholder, string unnamed)
+        {
+            var path = MessageTokens.DisplayPath(bound);
+            //Escape braces: the template still goes through string.Format.
+            if (!string.IsNullOrEmpty(path)) return "'" + path.Replace("{", "{{").Replace("}", "}}") + "'";
+            return MessageTokens.IsUnnamedValueOfObject(bound) ? unnamed : valuePlaceholder;
         }
 
         private static bool IsQueryable(object[] arguments)

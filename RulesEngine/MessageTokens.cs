@@ -1,4 +1,5 @@
 using System;
+using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 using SpearSoft.RulesEngine.Rules;
 
@@ -34,17 +35,66 @@ namespace SpearSoft.RulesEngine
         {
             var crossField = rule as ICrossFieldRule;
             if (crossField == null || crossField.OtherExpression == null) return null;
+            return DisplayPath(crossField.OtherExpression);
+        }
 
-            var path = PropertyPaths.FromExpression(crossField.OtherExpression);
+        /// <summary>
+        /// True when a cross-field rule compares with a computed value of the object that has no property name,
+        /// e.g. <c>MustEqual(a => a.ConfirmPassword ?? "")</c>. Its value must not be printed either.
+        /// </summary>
+        public static bool ComparesWithUnnamedValue(IRule rule)
+        {
+            var crossField = rule as ICrossFieldRule;
+            return crossField != null && IsUnnamedValueOfObject(crossField.OtherExpression);
+        }
+
+        /// <summary>
+        /// The property path of a bound or other side, e.g. "ConfirmPassword" or "Customer.Name". Empty when it isn't a property.
+        /// </summary>
+        public static string DisplayPath(LambdaExpression expression)
+        {
+            if (expression == null) return string.Empty;
+            var path = PropertyPaths.FromExpression(expression);
 
             //After SetupEach, cross-field rules see an ElementContext: x => x.Parent.MaxQuantity means "MaxQuantity".
-            var parameterType = crossField.OtherExpression.Parameters[0].Type;
+            var parameterType = expression.Parameters[0].Type;
             if (parameterType.IsGenericType && parameterType.GetGenericTypeDefinition() == typeof(ElementContext<,>)
                 && path.StartsWith("Parent.", StringComparison.Ordinal))
             {
                 path = path.Substring("Parent.".Length);
             }
             return path;
+        }
+
+        /// <summary>
+        /// True for an expression that reads the object (so isn't a constant) but has no property path,
+        /// e.g. <c>a => a.ConfirmPassword ?? ""</c> or <c>a => a.Min + 1</c>.
+        /// </summary>
+        public static bool IsUnnamedValueOfObject(LambdaExpression expression)
+        {
+            if (expression == null || expression.Parameters.Count != 1) return false;
+            if (!string.IsNullOrEmpty(DisplayPath(expression))) return false;
+            var finder = new ParameterFinder(expression.Parameters[0]);
+            finder.Visit(expression.Body);
+            return finder.Found;
+        }
+
+        private sealed class ParameterFinder : ExpressionVisitor
+        {
+            private readonly ParameterExpression _parameter;
+
+            public ParameterFinder(ParameterExpression parameter)
+            {
+                _parameter = parameter;
+            }
+
+            public bool Found { get; private set; }
+
+            protected override Expression VisitParameter(ParameterExpression node)
+            {
+                if (node == _parameter) Found = true;
+                return node;
+            }
         }
 
         /// <summary>

@@ -131,6 +131,36 @@ namespace SpearSoft.RulesEngine.Tests
         }
 
         [Test]
+        public void LaterSetupEachGroupsOnlySkipElementsThatFailed()
+        {
+            var builder = new FluentBuilder();
+            builder.For<Order>()
+                .SetupEach(o => o.Tags).MustNotBeNull()
+                .SetupEach(o => o.Tags).MustNotBeNullOrEmpty();
+            var order = new Order { Tags = new List<string> { null, "" } };
+
+            var report = Validate(builder.Build(), order);
+
+            //Tags[0] failed in the first group, so the second skips it; Tags[1] passed the first group and is still checked.
+            CollectionAssert.AreEqual(new[] { "Tags[0]", "Tags[1]" }, Paths(report));
+            CollectionAssert.AreEqual(new[] { RuleKinds.NotNullRule, RuleKinds.NotNullOrEmpty }, report.Errors.Select(e => e.ErrorCode).ToArray());
+        }
+
+        [Test]
+        public void AFailedCollectionSkipsItsElementRules()
+        {
+            var builder = new FluentBuilder();
+            builder.For<Order>()
+                .Setup(o => o.Tags).MustPassGenericRule(t => t.Count <= 2)
+                .SetupEach(o => o.Tags).MustNotBeNullOrEmpty();
+            var order = new Order { Tags = new List<string> { "", "", "" } };
+
+            var report = Validate(builder.Build(), order);
+
+            CollectionAssert.AreEqual(new[] { "Tags" }, Paths(report));
+        }
+
+        [Test]
         public void SetupEachSkipsNullCollectionsAndContinuesTheChain()
         {
             var builder = new FluentBuilder();
@@ -209,6 +239,36 @@ namespace SpearSoft.RulesEngine.Tests
             var report = Validate(builder.Build(), order);
 
             CollectionAssert.AreEqual(new[] { "Tags[1]", "Lines[4]" }, Paths(report), "Null lines are skipped by MustBeUniqueBy.");
+        }
+
+        [Test]
+        public void MustBeUniqueByOnlySeesElementsThatPassedTheEarlierRules()
+        {
+            var builder = new FluentBuilder();
+            builder.For<Order>()
+                .SetupEach(o => o.Lines)
+                    .MustPassGenericRule(l => l.Sku != null)
+                    .MustBeUniqueBy(l => l.Sku.ToUpperInvariant());
+            var order = new Order { Lines = new List<Line> { new Line { Sku = "a" }, new Line { Sku = null }, new Line { Sku = "A" } } };
+
+            //The key selector would throw on the null Sku: it must not run for an element stopped by MustPassGenericRule.
+            var report = Validate(builder.Build(), order);
+
+            CollectionAssert.AreEqual(new[] { "Lines[1]", "Lines[2]" }, Paths(report));
+            CollectionAssert.AreEqual(new[] { RuleKinds.GenericRule, RuleKinds.UniqueRule }, report.Errors.Select(e => e.ErrorCode).ToArray());
+            CollectionAssert.AreEqual(new object[] { "A", 0 }, report.Errors[1].ValidationArguments);
+        }
+
+        [Test]
+        public void UniqueRuleOnAStandaloneContextComparesWithEveryEarlierElement()
+        {
+            var items = new[] { "x", "y", "x" };
+            var rule = new UniqueRule<Order, string, string>(s => s, null);
+
+            Assert.IsTrue(rule.Validate(new ElementContext<Order, string>(null, "y", 1, items)).IsValid);
+            var result = rule.Validate(new ElementContext<Order, string>(null, "x", 2, items));
+            Assert.IsFalse(result.IsValid);
+            CollectionAssert.AreEqual(new object[] { "x", 0 }, result.Arguments);
         }
         #endregion
 

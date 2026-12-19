@@ -41,6 +41,8 @@ namespace SpearSoft.RulesEngine.Tests
             public string ConfirmPassword { get; set; }
             public DateTime Start { get; set; }
             public DateTime End { get; set; }
+            public DateTime Earliest { get; set; }
+            public DateTime Latest { get; set; }
             public int Max { get; set; }
             public int[] Scores { get; set; }
             public string Status { get; set; }
@@ -229,6 +231,64 @@ namespace SpearSoft.RulesEngine.Tests
                 "'Scores[1]' must be less than or equal to 'Max'.",
             }, messages);
             Assert.IsFalse(messages.Any(m => m.Contains("s3cr")), "A default message must never echo the other field's value.");
+        }
+
+        [Test]
+        public void ComputedComparisonValuesAreNotPrinted()
+        {
+            var builder = new FluentBuilder();
+            builder.For<Account>()
+                .Setup(a => a.Password).MustEqual(a => a.ConfirmPassword ?? "")
+                .Setup(a => a.Max).MustBeLessThan(a => a.Scores.Length + 100);
+            var account = new Account { Password = "s3cret", ConfirmPassword = "s3cr3t", Max = 500, Scores = new int[0] };
+
+            var messages = Messages(builder.Build(), account);
+
+            CollectionAssert.AreEqual(new[]
+            {
+                "'Password' must be equal to the value it is compared with.",
+                "'Max' must be less than the value it is compared with.",
+            }, messages);
+            Assert.IsFalse(messages.Any(m => m.Contains("s3cr")), "A default message must never echo the other field's value.");
+        }
+
+        [Test]
+        public void CrossFieldBetweenNamesItsBounds()
+        {
+            var builder = new FluentBuilder();
+            builder.For<Account>()
+                .Setup(a => a.Start).MustBeBetween(a => a.Earliest, a => a.Latest)
+                .Setup(a => a.End).MustBeBetween(a => a.Earliest, a => a.Latest, BetweenRuleBoundsOption.BothExclusive)
+                .Setup(a => a.Max).MustBeBetween(1, a => a.Scores.Length);
+            var account = new Account
+            {
+                Earliest = new DateTime(2026, 1, 1), Latest = new DateTime(2026, 1, 31),
+                Start = new DateTime(2025, 12, 1), End = new DateTime(2026, 1, 31),
+                Max = 9, Scores = new[] { 1, 2 },
+            };
+
+            CollectionAssert.AreEqual(new[]
+            {
+                "'Start' must be between 'Earliest' and 'Latest'.",
+                "'End' must be greater than 'Earliest' and less than 'Latest'.",
+                "'Max' must be between 1 and 'Scores.Length'.",
+            }, Messages(builder.Build(), account));
+        }
+
+        [Test]
+        public void BuildingFromABaseBuilderUsesThisBuildersDefaultMessages()
+        {
+            var baseBuilder = new FluentBuilder();
+            baseBuilder.For<Account>().Setup(a => a.Status).MustNotBeNull();
+
+            var silent = new FluentBuilder();
+            silent.DefaultMessages = null;
+            silent.For<Account>().Setup(a => a.Password).MustNotBeNull();
+            CollectionAssert.AreEqual(new string[] { null, null }, Messages(silent.Build(baseBuilder), new Account()));
+
+            var custom = new FluentBuilder();
+            custom.DefaultMessages[RuleKinds.NotNullRule] = "{PropertyName} please";
+            CollectionAssert.AreEqual(new[] { "Status please" }, Messages(custom.Build(baseBuilder), new Account()));
         }
 
         [Test]

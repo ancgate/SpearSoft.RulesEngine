@@ -53,7 +53,7 @@ namespace SpearSoft.RulesEngine.Fluent
             //TODO: Change the line below - should be using a factory of sorts to create the InvokerRegisytry and the ErrorResolber?
             //Pass the factory to the BuilderToken so it can create conditional engines down the track.
             var invokerRegistry = (baseBuilder == null) ? new InvokerRegistry() : CreateInvokerRegistry(baseBuilder.Build().InvokerRegistry, types);
-            var errorResolver = (baseBuilder == null) ? new DefaultErrorResolver(_defaultMessages) : baseBuilder.Build().ErrorResolver;
+            var errorResolver = (baseBuilder == null) ? new DefaultErrorResolver(_defaultMessages) : InheritErrorResolver(baseBuilder.Build().ErrorResolver);
 
             var token = new FluentBuilderToken(
                 new Engine(invokerRegistry, errorResolver)
@@ -76,6 +76,20 @@ namespace SpearSoft.RulesEngine.Fluent
             }
 
             return token.RootEngine;
+        }
+
+        /// <summary>
+        /// Keeps the messages configured on the base builder, but uses this builder's <see cref="DefaultMessages"/>
+        /// (including null, which turns default messages off).
+        /// </summary>
+        private IErrorResolver InheritErrorResolver(IErrorResolver baseResolver)
+        {
+            var defaultResolver = baseResolver as DefaultErrorResolver;
+            if (defaultResolver == null) return baseResolver;
+
+            var result = defaultResolver.Clone();
+            result.DefaultMessages = _defaultMessages;
+            return result;
         }
 
         private IInvokerRegistry CreateInvokerRegistry(IInvokerRegistry baseRegistry, Type[] types)

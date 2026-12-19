@@ -166,8 +166,14 @@ namespace SpearSoft.RulesEngine.Rules
     {
         private sealed class KeyIndex
         {
-            public K[] Keys;
-            public int[] FirstIndex;
+            public KeyIndex(IEqualityComparer<K> comparer)
+            {
+                FirstByKey = new Dictionary<K, int>(comparer);
+            }
+
+            public readonly Dictionary<K, int> FirstByKey;
+            //Dictionary doesn't take null keys, so track the first null key separately.
+            public int FirstNullKey = -1;
         }
 
         private readonly Func<E, K> _keySelector;
@@ -191,41 +197,46 @@ namespace SpearSoft.RulesEngine.Rules
         {
             if (value == null) throw new ArgumentNullException("value");
 
-            //Index the whole collection once per validation pass, not once per element.
-            var index = (KeyIndex)value.GetOrAddState(this, () => BuildIndex(value.Items));
-            var first = index.FirstIndex[value.Index];
-            if (first == value.Index) return ValidationResult.Success;
-            return ValidationResult.Fail(index.Keys[value.Index], first);
+            if (value.IsInOrderPass)
+            {
+                //The engine sends elements in order, and only those that passed the earlier rules reach this one.
+                //Index each key as its element arrives, so the selector never sees an element stopped by an earlier rule
+                //(e.g. MustPassGenericRule(l => l.Sku != null) before MustBeUniqueBy(l => l.Sku.ToUpperInvariant())).
+                var index = (KeyIndex)value.GetOrAddState(this, () => new KeyIndex(_comparer));
+                return Check(index, value.Value, value.Index);
+            }
+
+            //A context created on its own: compare with every earlier element.
+            var standalone = new KeyIndex(_comparer);
+            for (int i = 0; i < value.Index; i++)
+            {
+                Check(standalone, value.Items[i], i);
+            }
+            return Check(standalone, value.Value, value.Index);
         }
 
-        private KeyIndex BuildIndex(IReadOnlyList<E> items)
+        /// <summary>
+        /// Adds the element's key to the index, or fails when an earlier element has the same key.
+        /// </summary>
+        private ValidationResult Check(KeyIndex index, E item, int position)
         {
-            var result = new KeyIndex { Keys = new K[items.Count], FirstIndex = new int[items.Count] };
-            var firstByKey = new Dictionary<K, int>(_comparer);
-            int firstNullKey = -1;
+            if (item == null && _skipNullElements) return ValidationResult.Success;
 
-            for (int i = 0; i < items.Count; i++)
+            var key = _keySelector(item);
+            if (key == null)
             {
-                result.FirstIndex[i] = i;
-                var item = items[i];
-                if (item == null && _skipNullElements) continue;
-
-                var key = _keySelector(item);
-                result.Keys[i] = key;
-
-                //Dictionary doesn't take null keys, so track the first null key separately.
-                if (key == null)
+                if (index.FirstNullKey < 0)
                 {
-                    if (firstNullKey < 0) firstNullKey = i;
-                    else result.FirstIndex[i] = firstNullKey;
-                    continue;
+                    index.FirstNullKey = position;
+                    return ValidationResult.Success;
                 }
-
-                int first;
-                if (firstByKey.TryGetValue(key, out first)) result.FirstIndex[i] = first;
-                else firstByKey[key] = i;
+                return ValidationResult.Fail(key, index.FirstNullKey);
             }
-            return result;
+
+            int first;
+            if (index.FirstByKey.TryGetValue(key, out first)) return ValidationResult.Fail(key, first);
+            index.FirstByKey[key] = position;
+            return ValidationResult.Success;
         }
 
         public string RuleKind
