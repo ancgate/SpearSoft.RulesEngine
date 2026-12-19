@@ -23,5 +23,9 @@ namespace SpearSoft.RulesEngine.Rules
         public const string OfTypeRule = "OfTypeRule";
         public const string OneOfRule = "OneOfRule";
         public const string RegexRule = "RegexRule";
+        public const string NotEmptyRule = "NotEmptyRule";
+        public const string CountRule = "CountRule";
+        public const string ContainsRule = "ContainsRule";
+        public const string UniqueRule = "UniqueRule";
     }
 }

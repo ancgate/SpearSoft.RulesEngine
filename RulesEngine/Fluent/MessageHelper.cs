@@ -41,6 +41,40 @@ namespace SpearSoft.RulesEngine.Fluent
             //return (M)mpr;
         }
 
+        /// <summary>
+        /// Sets the severity of the rule this follows. <see cref="Severity.Warning"/> and <see cref="Severity.Info"/>
+        /// failures are reported but don't make the object invalid.
+        /// </summary>
+        /// <example><c>.Setup(o => o.Discount).MustBeLessThan(50).WithSeverity(Severity.Warning)</c></example>
+        public static M WithSeverity<M, T, R>(this IMustPassRule<M, T, R> mpr, Severity severity)
+        {
+            GetRuleOptions(mpr, "WithSeverity").Severity = severity;
+            return (M)mpr.GetSelf(mpr.FluentScope);
+        }
+
+        /// <summary>
+        /// Sets the error code of the rule this follows (available as <see cref="ValidationError.ErrorCode"/>).
+        /// Without it, the error code is the rule's <see cref="IRule.RuleKind"/>, e.g. "LessThanRule".
+        /// </summary>
+        /// <example><c>.Setup(o => o.Quantity).MustBeGreaterThan(0).WithErrorCode("ORD-001")</c></example>
+        public static M WithErrorCode<M, T, R>(this IMustPassRule<M, T, R> mpr, string errorCode)
+        {
+            if (errorCode == null) throw new System.ArgumentNullException("errorCode");
+            GetRuleOptions(mpr, "WithErrorCode").ErrorCode = errorCode;
+            return (M)mpr.GetSelf(mpr.FluentScope);
+        }
+
+        private static RuleOptions GetRuleOptions(IFluentNode node, string methodName)
+        {
+            var options = node.FluentScope.Get(RegistryKeys.RuleOptions, null);
+            if (options == null)
+            {
+                throw new InvalidOperationException(string.Format(
+                    "{0} must follow a rule, for example .Setup(o => o.Name).MustNotBeNull().{0}(...).", methodName));
+            }
+            return options;
+        }
+
         //TODO: This is repeated code (from RulesHelper, make it reuseable).
         private static IFluentNode AsNode<M, T, R>(IMustPassRule<M, T, R> mpr)
         {

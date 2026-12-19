@@ -10,6 +10,7 @@ namespace SpearSoft.RulesEngine.Fluent
     {
         private Delegate _culpritObjectExpressionDelegate;
         private LambdaExpression _culpritExpression;
+        private string _propertyPath;
 
         public BlameCulpritResolver(LambdaExpression culpritObjectExpression, LambdaExpression culpritExpression)
         {
@@ -20,12 +21,13 @@ namespace SpearSoft.RulesEngine.Fluent
                 _culpritObjectExpressionDelegate = culpritObjectExpression.Compile();
             }
             _culpritExpression = culpritExpression;
+            _propertyPath = PropertyPaths.Combine(PropertyPaths.FromExpression(culpritObjectExpression), PropertyPaths.FromExpression(culpritExpression));
         }
 
         public IEnumerable<CulpritResult> Resolve(object value)
         {
             var culprit = _culpritObjectExpressionDelegate == null ? value : _culpritObjectExpressionDelegate.DynamicInvoke(value);
-            return new[] { new CulpritResult(culprit, _culpritExpression) };
+            return new[] { new CulpritResult(culprit, _culpritExpression, _propertyPath) };
         }
     }
 }

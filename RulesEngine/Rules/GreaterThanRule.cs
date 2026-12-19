@@ -50,15 +50,17 @@ namespace SpearSoft.RulesEngine.Rules
 
     }
 
-    public class GreaterThanRule<T, R> : IRule<T>
+    public class GreaterThanRule<T, R> : IRule<T>, ICrossFieldRule
         where R : IComparable<R>
     {
+        private LambdaExpression _otherExpression;
         private Func<T, R> _value1;
         private Func<T, R> _value2;
         private int _compareToResult;
 
         public GreaterThanRule(Expression<Func<T, R>> value1, Expression<Func<T, R>> value2, bool inclusive)
         {
+            _otherExpression = value2;
             _value1 = value1.Compile();
             _value2 = value2.Compile();
             if (inclusive)
@@ -95,6 +97,11 @@ namespace SpearSoft.RulesEngine.Rules
                     return RuleKinds.GreaterThanOrEqualToRule;
                 }
             }
+        }
+
+        public LambdaExpression OtherExpression
+        {
+            get { return _otherExpression; }
         }
     }
 }

@@ -13,11 +13,13 @@ namespace SpearSoft.RulesEngine
         Func<T, R> _compiledExpression;
         EquatableExpression _enumerableCompositionExpression;
         IEngine _rulesEngine;
+        string _propertyPath;
         public EnumerableCompositionInvoker(IEngine rulesEngine, Expression<Func<T, R>> enumerableCompositionExpression)
         {
             _rulesEngine = rulesEngine;
             _compiledExpression = enumerableCompositionExpression.Compile();
             _enumerableCompositionExpression = new EquatableExpression(enumerableCompositionExpression);
+            _propertyPath = PropertyPaths.FromExpression(enumerableCompositionExpression);
         }
         public void Invoke(object value, IValidationReport report, ValidationReportDepth depth)
         {
@@ -29,9 +31,11 @@ namespace SpearSoft.RulesEngine
             IEnumerable enumerableToValidate = _compiledExpression.Invoke((T)value);
             if (enumerableToValidate != null)
             {
+                int index = 0;
                 foreach (object objToValidate in enumerableToValidate)
                 {
-                    _rulesEngine.Validate(objToValidate, report, depth);
+                    //Errors on elements get a path like "Lines[2].Quantity".
+                    _rulesEngine.Validate(objToValidate, PropertyPathPrefixReport.Wrap(report, PropertyPaths.Index(_propertyPath, index++)), depth);
                     if (report.HasErrors && (depth == ValidationReportDepth.ShortCircuit))
                     {
                         return;

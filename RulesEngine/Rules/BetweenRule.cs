@@ -14,9 +14,11 @@ namespace SpearSoft.RulesEngine.Rules
         BothExclusive
     }
 
-    public class BetweenRule<T, R> : IRule<T>
+    public class BetweenRule<T, R> : IRule<T>, IRangeRule
         where R : IComparable<R>
     {
+        private readonly LambdaExpression _lowerExpression;
+        private readonly LambdaExpression _upperExpression;
         private Func<T, R> _greaterThan;
         private Func<T, R> _lessThan;
         private Func<T, R> _value;
@@ -33,7 +35,19 @@ namespace SpearSoft.RulesEngine.Rules
             _greaterThan = greaterThan.Compile();
             _lessThan = lessThan.Compile();
             _options = options;
+            _lowerExpression = greaterThan;
+            _upperExpression = lessThan;
             Initialize();
+        }
+
+        LambdaExpression IRangeRule.LowerExpression
+        {
+            get { return _lowerExpression; }
+        }
+
+        LambdaExpression IRangeRule.UpperExpression
+        {
+            get { return _upperExpression; }
         }
 
         private void Initialize()

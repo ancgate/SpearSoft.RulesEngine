@@ -14,6 +14,8 @@ namespace SpearSoft.RulesEngine.Fluent
         private IEngine _currentEngine;
         private readonly IValueResolverFactory _valueResolverFactory;
         private readonly ICulpritResolverFactory _culpritResolverFactory;
+        //The SetupEach invoker created for each group during this Build() (a builder can be built more than once).
+        private readonly Dictionary<IEachGroup, IRuleInvoker> _eachInvokers = new Dictionary<IEachGroup, IRuleInvoker>();
 
         /// <summary>
         /// Gets RootEngine
@@ -63,6 +65,16 @@ namespace SpearSoft.RulesEngine.Fluent
             _currentEngine = rootEngine;
             _valueResolverFactory = valueResolverFactory;
             _culpritResolverFactory = culpritResolverFactory;
+        }
+
+        public void SetEachInvoker(IEachGroup group, IRuleInvoker invoker)
+        {
+            _eachInvokers[group] = invoker;
+        }
+
+        public IRuleInvoker GetEachInvoker(IEachGroup group)
+        {
+            return _eachInvokers[group];
         }
 
         public ConditionalEngineBuilderToken Condition()

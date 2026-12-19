@@ -292,6 +292,7 @@ namespace SpearSoft.RulesEngine.Fluent
             var tmpScope = mpr.FluentScope.CreateChild();
             tmpScope.Set(RegistryKeys.FluentScopeAction,  new FluentScopeAction(BuilderHelper.RegisterComposition));
             tmpScope.Delete(RegistryKeys.Rule);
+            BuilderHelper.ClearPerRuleOptions(tmpScope);
             if (usingEngine != null)
                 tmpScope.Set(RegistryKeys.UsingEngine, usingEngine);
             else
@@ -315,6 +316,7 @@ namespace SpearSoft.RulesEngine.Fluent
             var tmpScope = mpr.FluentScope.CreateChild();
             tmpScope.Set(RegistryKeys.FluentScopeAction, new FluentScopeAction(BuilderHelper.RegisterEnumerableComposition));
             tmpScope.Delete(RegistryKeys.Rule);
+            BuilderHelper.ClearPerRuleOptions(tmpScope);
             if (usingEngine != null) 
                 tmpScope.Set(RegistryKeys.UsingEngine, usingEngine);
             else
@@ -324,6 +326,10 @@ namespace SpearSoft.RulesEngine.Fluent
         }
         private static Expression<Func<T, R>> GetExpression<M, T, R>(IMustPassRule<M, T, R> mpr)
         {
+            //After SetupEach, cross-field rules (MustBeBetween, MustBeLessThan(x => ...), ...) see an ElementContext
+            //and the value they check is the element: x => x.Value.
+            var eachGroup = mpr.FluentScope.Get(RegistryKeys.EachGroup, null);
+            if (eachGroup != null) return (Expression<Func<T, R>>)eachGroup.ValueExpression;
             return (Expression<Func<T, R>>)mpr.FluentScope.Get(RegistryKeys.SetupExpression);
         }
     }

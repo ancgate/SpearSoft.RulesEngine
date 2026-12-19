@@ -27,6 +27,8 @@ namespace SpearSoft.RulesEngine.Fluent
         public static readonly IFluentScopeKey<ICulpritResolver> CulpritResolver = Key<ICulpritResolver>("CulpritResolver");
         public static readonly IFluentScopeKey<FluentScopeAction> FluentScopeAction = Key<FluentScopeAction>("FluentScopeAction");
         public static readonly IFluentScopeKey<FluentScope> IfScope = Key<FluentScope>("IfScope");
+        public static readonly IFluentScopeKey<RuleOptions> RuleOptions = Key<RuleOptions>("RuleOptions");
+        public static readonly IFluentScopeKey<IEachGroup> EachGroup = Key<IEachGroup>("EachGroup");
 
         private struct PropertyBagKey<T> : IFluentScopeKey<T>
         {

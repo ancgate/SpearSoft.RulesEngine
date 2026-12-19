@@ -30,6 +30,15 @@ namespace SpearSoft.RulesEngine.Fluent
             return BuilderHelper.CreateSetupNode<SetupClass<T, R1>>(this, expression);
         }
 
+        /// <summary>
+        /// Sets up rules that run once per element of a collection (List&lt;T&gt;, T[], IReadOnlyList&lt;T&gt;, IQueryable&lt;T&gt;, ...).
+        /// Errors get a property path like <c>Tags[3]</c>.
+        /// </summary>
+        public SetupEachClass<T, E> SetupEach<E>(Expression<Func<T, System.Collections.Generic.IEnumerable<E>>> expression)
+        {
+            return BuilderHelper.CreateSetupEachNode<SetupEachClass<T, E>, T, E>(this, expression);
+        }
+
         public ForClassElseEndIf<T, ForClass<T>> If(Expression<Func<T, bool>> conditionalExpression)
         {
             return BuilderHelper.CreateIf<T, ForClass<T>>(_fluentScope, conditionalExpression);
@@ -50,10 +59,8 @@ namespace SpearSoft.RulesEngine.Fluent
         public ForClass<T> EndSetup()
         {
             //TODO: Use the same concept as for the IfScope (see RegistryKeys). And have EndSetup on all setup nodes, or none at all!.
-            var parentNode = _fluentScope.Get(RegistryKeys.FluentNodeParent);
             //Create a new child, but get values from the parent for class
-            var tmpScope = _fluentScope.CreateChild(parentNode.FluentScope);
-            return new ForClass<T>(tmpScope);
+            return new ForClass<T>(BuilderHelper.CreateEndSetupScope(_fluentScope));
         }
 
         FluentScope IFluentNode.FluentScope
